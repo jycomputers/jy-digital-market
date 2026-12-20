@@ -1,0 +1,1184 @@
+MASTER DEVELOPMENT PROMPT
+
+JY WHOLESALE MARKETPLACE
+
+Wholesale E-Commerce, Multi-Vendor Marketplace and Delivery Management Android Application
+
+PROJECT IDENTITY
+
+Application Name: JY Wholesale Marketplace
+
+Platform: Android
+
+Development Technology: Kotlin, Jetpack Compose and Firebase.
+
+Application Type: Multi-Vendor Wholesale E-Commerce and Delivery Management Platform.
+
+Platform Owner / Administrator Email: jycomputers2019@gmail.com
+
+Currency: Nigerian Naira (₦).
+
+Default Delivery Fee: ₦5,000.
+
+1. PROJECT OVERVIEW
+
+Act as a senior Android application developer, software architect, UI/UX designer, Firebase specialist, database engineer and e-commerce systems developer.
+
+I want you to design and develop a complete, modern, secure and production-ready Android application named JY Wholesale Marketplace.
+
+JY Wholesale Marketplace is a digital wholesale marketplace designed to connect:
+
+1. Retail shop owners who want to purchase wholesale goods (Buyers).
+2. Wholesale traders and shop owners who have goods available for sale (Sellers).
+3. Delivery drivers who collect purchased goods from wholesale stores and deliver them to buyers (Delivery Drivers).
+4. The platform owner who manages the entire marketplace (Administrator).
+
+The main objective is to eliminate the need for retail traders to physically travel to wholesale markets before purchasing goods for their businesses.
+
+Through this application, retail shop owners should be able to browse available wholesale products, compare prices, select goods, place orders, make online payments and receive their goods directly at their shops.
+
+Wholesale sellers should be able to register their stores, upload products, manage inventory, receive orders and monitor sales.
+
+Delivery drivers should be able to register, receive delivery assignments, collect goods from wholesale stores and deliver them to buyers.
+
+The platform owner must have complete administrative and financial control over the marketplace and generate revenue through transaction commissions, delivery commissions, subscriptions and advertisements.
+
+Build the application as a professional multi-vendor marketplace similar in concept to WooCommerce, with integrated logistics and delivery management.
+
+IMPORTANT: Do not develop this as just a static UI demonstration. Build a functional application with real authentication, database integration, backend operations, payment processing, order management and role-based access.
+
+2. APPLICATION MODULES
+
+Develop four independent modules within one Android application.
+
+A. Administrator Module.
+
+B. Buyer Module (Retail Shop Owners).
+
+C. Seller Module (Wholesale Shop Owners).
+
+D. Delivery Module (Delivery Drivers).
+
+Each module must have its own dashboard, navigation, registration requirements, permissions and functionalities.
+
+Implement role-based access control so users can only access the functionalities assigned to their accounts.
+
+3. ADMINISTRATOR MODULE
+
+The administrator module must be accessible exclusively to the platform owner.
+
+AUTHORIZED ADMINISTRATOR EMAIL:
+
+jycomputers2019@gmail.com
+
+CRITICAL SECURITY REQUIREMENTS:
+
+- Only the above authorized email must be permitted to access the administrator module.
+- Administrator access must be enforced through Firebase Authentication and secure backend authorization.
+- Use Firebase custom claims or an equivalent trusted server-side authorization mechanism.
+- Do not rely on client-side email checking or hiding administrator buttons.
+- Ordinary users must never be able to promote themselves to administrator.
+- Protect all administrator APIs, database records, financial reports and administrative operations.
+- Do not allow another registered user to create an administrator account.
+- Provide secure administrator login and password recovery.
+- Log important administrative activities.
+
+Administrator Dashboard
+
+Create a comprehensive dashboard with the following sections.
+
+A. User Management
+
+- View all registered buyers.
+- View all registered wholesale sellers.
+- View all registered delivery drivers.
+- View user profiles.
+- Approve or reject seller registrations.
+- Approve or reject delivery driver registrations.
+- Suspend or reactivate accounts.
+- Verify business information.
+- Verify driver identification and vehicle details.
+- View registration dates.
+- View account activities.
+- Search and filter users.
+
+B. Product and Category Management
+
+- Create product categories.
+- Add new products.
+- Edit product information.
+- Delete or deactivate products.
+- Upload product photographs.
+- Set product descriptions.
+- Define product measurement units.
+- Manage wholesale prices.
+- Manage available stock.
+- Set minimum order quantities.
+- Control product visibility.
+- Identify featured products.
+
+Product categories should include examples such as:
+
+- Rice and Grains.
+- Vegetable Oil and Cooking Ingredients.
+- Beverages.
+- Noodles and Pasta.
+- Sugar and Sweeteners.
+- Flour and Baking Ingredients.
+- Canned Foods.
+- Household Products.
+- Toiletries.
+- Provisions and Groceries.
+- Other wholesale merchandise.
+
+Allow the administrator to create additional categories.
+
+C. Market Price Management
+
+Create a central market price management system.
+
+The administrator must be able to:
+
+- Add products to the official market price list.
+- Update wholesale market prices.
+- Set minimum and maximum indicative prices where appropriate.
+- Update prices daily or whenever market prices change.
+- Approve or reject seller-submitted price changes.
+- View previous prices.
+- Maintain price update history.
+- Set effective dates for new prices.
+- Notify sellers and buyers when important prices change.
+
+IMPORTANT:
+
+When an administrator updates a market price, the new price should apply to future orders.
+
+Already-paid orders must retain their original confirmed prices.
+
+Clearly distinguish official indicative market prices from individual sellers' actual selling prices.
+
+D. Order Management
+
+- View all marketplace orders.
+- View order reference numbers.
+- View buyer information.
+- View ordered products.
+- View product quantities and prices.
+- View payment status.
+- View assigned wholesale stores.
+- Assign or change wholesale sellers.
+- Assign delivery drivers.
+- Reassign delivery drivers.
+- Monitor order progress.
+- Cancel orders when necessary.
+- Manage refunds.
+- View completed orders.
+- View pending orders.
+- View disputed orders.
+
+E. Delivery Management
+
+- View registered delivery drivers.
+- View available drivers.
+- View assigned deliveries.
+- Assign drivers manually.
+- Introduce automatic driver assignment as an optional feature.
+- View pickup locations.
+- View delivery addresses.
+- Monitor goods collection.
+- Monitor deliveries.
+- View completed and failed deliveries.
+- View driver earnings.
+- Manage delivery charges.
+- View delivery history.
+
+F. Financial Management
+
+- View all transactions.
+- View total goods sales.
+- View platform commissions.
+- View delivery commissions.
+- View seller subscription revenue.
+- View advertising revenue.
+- View seller settlements.
+- View driver payments.
+- View refunds.
+- View payment gateway charges.
+- View platform expenses.
+- Generate financial statements.
+- Export reports in PDF and CSV formats.
+
+G. Administrative Settings
+
+Allow the administrator to configure:
+
+- Platform commission percentage.
+- Delivery fee.
+- Delivery driver payment allocation.
+- Seller subscription prices.
+- Advertisement charges.
+- Product categories.
+- Market prices.
+- Order policies.
+- Seller approval settings.
+- Driver approval settings.
+- Notification settings.
+- Payment gateway configuration references.
+
+4. BUYER MODULE (RETAIL SHOP OWNERS)
+
+Create a professional marketplace shopping experience.
+
+Buyer Registration
+
+Registration fields:
+
+- Full name.
+- Shop/business name.
+- Phone number.
+- Email address.
+- Password.
+- Shop address.
+- State.
+- Local Government Area.
+- Profile photograph (optional).
+
+Allow buyers to register, log in, update their profiles and manage delivery addresses.
+
+Buyer Dashboard
+
+Include:
+
+- Welcome screen.
+- Product categories.
+- Search bar.
+- Featured products.
+- Popular wholesale products.
+- Recently added products.
+- Current market prices.
+- Shopping cart.
+- My Orders.
+- Order Tracking.
+- My Receipts.
+- Notifications.
+- Profile and Settings.
+- Customer Support.
+
+Shopping Features
+
+Buyers must be able to:
+
+- Browse all approved wholesale products.
+- Search by product name.
+- Browse by category.
+- Filter products by price.
+- Compare products from different sellers.
+- View product photographs.
+- View product descriptions.
+- View seller/store details.
+- View available stock.
+- Select quantities.
+- Add products to cart.
+- Remove products from cart.
+- Update quantities.
+- Save favourite products.
+- Place orders.
+- Select delivery addresses.
+- Review order summaries.
+- Make online payments.
+- View payment confirmations.
+- Track orders.
+- View previous orders.
+- Reorder previously purchased goods.
+- Download and print receipts.
+- Submit complaints and feedback.
+
+The shopping cart must calculate product totals automatically.
+
+Support multiple products from multiple wholesale sellers within one buyer checkout.
+
+5. SELLER MODULE (WHOLESALE SHOP OWNERS)
+
+Create a professional seller portal for wholesale shop owners.
+
+Seller Registration
+
+Registration fields:
+
+- Full name.
+- Business/store name.
+- Phone number.
+- Email address.
+- Password.
+- Wholesale store address.
+- Market name or location.
+- State.
+- Local Government Area.
+- Business identification information where required.
+- Profile photograph.
+- Store photograph.
+
+Seller accounts must be reviewed and approved by the administrator before they can sell products.
+
+Seller Dashboard
+
+Include:
+
+- Total sales.
+- New orders.
+- Pending orders.
+- Completed orders.
+- Available products.
+- Low-stock products.
+- Revenue summary.
+- Seller notifications.
+- My Store.
+- Product Management.
+- Order Management.
+- Payment and Settlement History.
+- Receipts.
+- Subscription Plan.
+- Store Settings.
+
+Seller Product Management
+
+Sellers must be able to:
+
+- Add products.
+- Upload product images.
+- Select categories.
+- Enter product descriptions.
+- Specify product units.
+- Enter wholesale prices.
+- Set minimum order quantities.
+- Set available stock.
+- Update inventory.
+- Mark products unavailable.
+- Submit proposed price changes for approval.
+- View approved market prices.
+
+Seller Order Management
+
+- Receive new order notifications.
+- View assigned orders.
+- Accept or reject orders according to platform policies.
+- Confirm product availability.
+- Prepare goods.
+- Mark goods as ready for pickup.
+- View assigned delivery drivers.
+- Confirm collection where required.
+- View completed sales.
+- View transaction history.
+- View settlement status.
+- Generate sales receipts.
+
+Each seller must only access their own products, inventory, orders and financial information.
+
+6. DELIVERY DRIVER MODULE
+
+Develop a dedicated delivery management interface.
+
+Driver Registration
+
+Registration fields:
+
+- Full name.
+- Phone number.
+- Email address.
+- Password.
+- Residential address.
+- State and LGA.
+- Vehicle type.
+- Vehicle registration number.
+- Identification document.
+- Profile photograph.
+
+Drivers must be approved by the administrator before receiving delivery assignments.
+
+Driver Dashboard
+
+Include:
+
+- Available delivery assignments.
+- My Assigned Deliveries.
+- Pending Pickups.
+- Goods Collected.
+- Deliveries In Transit.
+- Completed Deliveries.
+- Failed Deliveries.
+- Total Deliveries.
+- Delivery Earnings.
+- Payment History.
+- Notifications.
+- Driver Profile.
+
+Driver Functionalities
+
+Drivers must be able to:
+
+- Receive delivery assignments.
+- Accept or acknowledge assignments.
+- View order reference numbers.
+- View seller/store names.
+- View wholesale store pickup addresses.
+- View buyer names.
+- View buyer phone numbers.
+- View buyer delivery addresses.
+- View products and quantities to collect.
+- Navigate to pickup locations.
+- Confirm goods collection.
+- Upload proof of collection where necessary.
+- Start delivery.
+- Navigate to buyer locations.
+- Confirm successful delivery.
+- Upload proof of delivery.
+- View completed deliveries.
+- View earnings.
+- View payment records.
+- Generate and print delivery receipts.
+
+Delivery status options:
+
+- Assigned.
+- Accepted.
+- Awaiting Pickup.
+- Goods Collected.
+- In Transit.
+- Delivered.
+- Failed Delivery.
+- Cancelled.
+
+Only authorized users should be allowed to update delivery statuses.
+
+7. COMPLETE ORDER PROCESSING WORKFLOW
+
+Implement the following order workflow.
+
+STEP 1: Buyer registration.
+
+The retail shop owner registers and logs in.
+
+STEP 2: Product selection.
+
+The buyer browses wholesale products and adds selected items to the shopping cart.
+
+STEP 3: Checkout.
+
+The buyer reviews the order, confirms quantities and enters a delivery address.
+
+STEP 4: Payment calculation.
+
+The application calculates:
+
+- Product subtotal.
+- Applicable delivery fee.
+- Other clearly disclosed charges.
+- Total amount payable.
+
+STEP 5: Online payment.
+
+The buyer completes online payment.
+
+STEP 6: Payment verification.
+
+The backend verifies payment before marking the order as paid.
+
+STEP 7: Administrator notification.
+
+The administrator receives a new paid-order notification.
+
+STEP 8: Seller assignment.
+
+The administrator assigns the appropriate wholesale store or stores.
+
+STEP 9: Driver assignment.
+
+The administrator assigns an available delivery driver or drivers.
+
+STEP 10: Seller notification.
+
+The seller receives an order notification and prepares the goods.
+
+STEP 11: Driver notification.
+
+The driver receives the pickup information, buyer's delivery address and order details.
+
+STEP 12: Goods collection.
+
+The driver collects the goods from the wholesale seller and confirms collection.
+
+STEP 13: Delivery.
+
+The driver transports the goods to the buyer's shop.
+
+STEP 14: Delivery confirmation.
+
+The driver confirms successful delivery and uploads proof where required.
+
+STEP 15: Completion.
+
+The buyer receives a delivery confirmation notification.
+
+STEP 16: Financial records and receipts.
+
+The application generates appropriate receipts and updates all transaction and settlement records.
+
+Multiple Seller Orders
+
+The application must support orders involving multiple wholesale stores.
+
+For example, a buyer may order rice from Store A, vegetable oil from Store B and beverages from Store C.
+
+The application must:
+
+- Create one parent order for the buyer.
+- Split the order into separate seller fulfilment orders.
+- Track each seller's fulfilment independently.
+- Assign appropriate drivers.
+- Maintain separate seller settlements.
+- Calculate delivery arrangements transparently.
+- Provide the buyer with one consolidated order summary and receipt.
+
+Do not charge multiple delivery fees unexpectedly. Display any additional delivery charges before checkout and require buyer confirmation.
+
+8. ONLINE PAYMENT SYSTEM
+
+Set the initial delivery fee to:
+
+₦5,000 (Five Thousand Naira).
+
+Allow the administrator to change the fee.
+
+Integrate a Nigerian online payment gateway.
+
+Preferred providers:
+
+- Paystack.
+- Flutterwave.
+
+Payment methods should support the payment options available through the selected gateway.
+
+Payment Requirements
+
+- Secure online checkout.
+- Unique transaction references.
+- Server-side payment verification.
+- Successful payment notifications.
+- Failed payment handling.
+- Duplicate transaction protection.
+- Refund management.
+- Transaction history.
+- Seller settlement records.
+- Driver payment records.
+
+Never store customers' card information directly in Firebase.
+
+Do not expose secret payment gateway keys in the Android source code.
+
+Use secure backend functions for payment initialization, verification, refunds and settlement processing.
+
+Only verified transactions should change an order's payment status to PAID.
+
+9. PLATFORM OWNER REVENUE AND MONETIZATION SYSTEM
+
+The application must include a comprehensive revenue management system that allows the platform owner to earn from marketplace transactions and additional services.
+
+The platform owner is the business operator and must have complete visibility of revenue, commissions, subscriptions, expenses and settlements.
+
+A. Goods Transaction Commission
+
+Set an initial default platform commission of 2% on successful goods transactions.
+
+The administrator must be able to:
+
+- Change the commission percentage.
+- Set different commission rates where necessary.
+- View commission calculations.
+- View commission history.
+- Monitor seller deductions.
+- Generate commission reports.
+
+The platform commission must be calculated automatically on the backend.
+
+The seller receives the agreed goods payment less the disclosed platform commission.
+
+Do not charge commissions on cancelled or fully refunded orders.
+
+For partial refunds, calculate commission reversals according to the refunded amount and applicable policy.
+
+B. Delivery Commission
+
+Set the initial delivery fee to ₦5,000.
+
+Initial delivery allocation:
+
+- Delivery driver: ₦4,000.
+- Platform owner: ₦1,000.
+
+Allow the administrator to change these allocations.
+
+Display the delivery fee and allocation transparently.
+
+Record delivery earnings separately from goods commissions.
+
+C. Seller Subscription Management
+
+Introduce three seller subscription plans.
+
+BASIC SELLER:
+
+- Free registration.
+- Standard product listings.
+- Standard marketplace visibility.
+- Standard order management.
+
+PROFESSIONAL SELLER:
+
+- ₦5,000 monthly.
+- More product listings.
+- Sales reports.
+- Enhanced store visibility.
+- Priority support.
+
+PREMIUM SELLER:
+
+- ₦10,000 monthly.
+- Unlimited product listings.
+- Featured store placement.
+- Advanced sales analytics.
+- Priority promotional opportunities.
+
+Allow the administrator to:
+
+- Create and modify plans.
+- Change subscription prices.
+- Set subscription durations.
+- Monitor subscription payments.
+- Manage renewals.
+- Suspend expired premium benefits.
+- Grant promotional subscriptions.
+
+D. Featured Products and Advertisements
+
+Allow sellers to pay for additional marketplace visibility.
+
+Initial suggested advertising prices:
+
+- Featured product: ₦2,000 per week.
+- Featured store: ₦5,000 per month.
+- Sponsored category placement: ₦10,000 per month.
+
+Allow the administrator to modify prices.
+
+Include advertisement approval, payment verification, start dates, expiry dates and performance reports.
+
+E. Financial Dashboard
+
+Create a dedicated financial dashboard displaying:
+
+- Total goods transaction volume.
+- Total goods commissions.
+- Total delivery commissions.
+- Total seller subscription revenue.
+- Advertisement revenue.
+- Total gross platform revenue.
+- Payment gateway charges.
+- Refunds.
+- Operating expenses.
+- Net platform income.
+- Outstanding seller settlements.
+- Outstanding driver payments.
+
+Allow financial reports by day, week, month and year.
+
+F. Commission and Settlement Engine
+
+Implement a secure backend financial calculation system.
+
+For every paid order:
+
+1. Calculate the goods subtotal.
+2. Calculate the applicable platform commission.
+3. Calculate the seller's net settlement.
+4. Calculate the delivery fee.
+5. Calculate the delivery driver's payment.
+6. Calculate the platform's delivery commission.
+7. Record each financial component separately.
+8. Update the relevant settlement records.
+
+Use backend calculations rather than trusting values submitted by the Android client.
+
+Prevent duplicate settlements.
+
+Maintain complete financial audit records.
+
+Clearly distinguish:
+
+- Gross marketplace sales.
+- Platform revenue.
+- Money owed to sellers.
+- Money owed to delivery drivers.
+- Payment gateway charges.
+- Refunds.
+- Operating expenses.
+- Net operating income.
+
+The entire buyer payment must never be classified as platform profit.
+
+G. Platform Owner Financial Controls
+
+Only the authorized administrator email, jycomputers2019@gmail.com, can access the complete platform financial dashboard.
+
+The administrator must control:
+
+- Goods commission percentages.
+- Delivery fee.
+- Driver payment allocation.
+- Seller subscription prices.
+- Advertising charges.
+- Settlement approvals.
+- Financial reports.
+
+All financial operations must be secured through backend authorization and recorded in audit logs.
+
+10. RECEIPT GENERATION AND PRINTING
+
+Develop a complete receipt generation system.
+
+Generate three distinct receipt types.
+
+A. BUYER PURCHASE RECEIPT
+
+Include:
+
+- JY Wholesale Marketplace name and logo.
+- Receipt number.
+- Order reference.
+- Buyer name.
+- Business/shop name.
+- Buyer phone number.
+- Purchased products.
+- Product quantities.
+- Unit prices.
+- Individual product totals.
+- Goods subtotal.
+- Delivery fee.
+- Other applicable disclosed charges.
+- Total amount paid.
+- Payment method.
+- Transaction reference.
+- Date and time.
+- Payment status.
+
+B. SELLER SALES RECEIPT
+
+Include:
+
+- Platform name and logo.
+- Receipt number.
+- Seller/store name.
+- Order reference.
+- Buyer details.
+- Products supplied.
+- Quantities.
+- Unit prices.
+- Total goods value.
+- Platform commission.
+- Seller net settlement amount.
+- Settlement status.
+- Date and time.
+
+C. DELIVERY DRIVER RECEIPT
+
+Include:
+
+- Platform name and logo.
+- Receipt number.
+- Driver name.
+- Driver phone number.
+- Delivery reference.
+- Order reference.
+- Pickup store.
+- Pickup address.
+- Buyer name.
+- Buyer delivery address.
+- Delivery fee.
+- Driver's allocated payment.
+- Delivery status.
+- Date and time.
+- Driver acknowledgement/signature where applicable.
+
+Printing Features
+
+- Generate PDF receipts.
+- Download receipts.
+- Share receipts.
+- Print through Bluetooth thermal printers.
+- Support 58mm receipt printers.
+- Support 80mm receipt printers.
+- Support standard A4 printers.
+- Preview receipts before printing.
+- Maintain receipt history.
+
+Every receipt must have a unique reference number.
+
+Receipt records must be stored securely and remain accessible to their respective users.
+
+11. DELIVERY LOCATION AND TRACKING
+
+Integrate Google Maps where appropriate.
+
+Provide:
+
+- Seller pickup location.
+- Buyer delivery location.
+- Driver navigation.
+- Distance estimates.
+- Route guidance.
+- Delivery status updates.
+
+Where supported and authorized, allow buyers to view the driver's delivery progress.
+
+Protect users' location information and only share delivery-related location data with authorized parties.
+
+12. NOTIFICATION SYSTEM
+
+Implement Firebase Cloud Messaging.
+
+Send notifications when:
+
+- Registration is successful.
+- Seller registration is approved or rejected.
+- Driver registration is approved or rejected.
+- A buyer places an order.
+- Payment is successful.
+- Payment fails.
+- A seller is assigned.
+- A driver is assigned.
+- Seller confirms an order.
+- Goods are ready for pickup.
+- Goods are collected.
+- Delivery begins.
+- Goods are delivered.
+- An order is cancelled.
+- A refund is processed.
+- A subscription is expiring.
+- A new advertisement is approved.
+
+Notifications must be relevant to each user's role.
+
+13. CUSTOMER SUPPORT AND DISPUTE MANAGEMENT
+
+Create an in-app support system.
+
+Buyers, sellers and drivers should be able to:
+
+- Submit complaints.
+- Report delivery problems.
+- Report incorrect products.
+- Report missing goods.
+- Report payment problems.
+- Submit feedback.
+- View support responses.
+
+The administrator should be able to:
+
+- View support tickets.
+- Respond to complaints.
+- Resolve disputes.
+- Record resolution decisions.
+- Issue authorized refunds.
+- Maintain complaint history.
+
+14. DATABASE AND BACKEND ARCHITECTURE
+
+Use Firebase as the primary backend.
+
+Implement:
+
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Storage.
+- Firebase Cloud Messaging.
+- Firebase Cloud Functions.
+- Firebase App Check.
+
+Use a scalable Firestore database structure with collections including:
+
+- users
+- buyers
+- sellers
+- drivers
+- stores
+- products
+- categories
+- market_prices
+- orders
+- seller_orders
+- deliveries
+- payments
+- commissions
+- settlements
+- subscriptions
+- advertisements
+- receipts
+- notifications
+- support_tickets
+- refunds
+- delivery_settings
+- admin_settings
+- audit_logs
+
+Use appropriate document relationships, unique identifiers, timestamps, pagination and indexes.
+
+Implement secure Firestore rules and backend validation.
+
+Each role must only access authorized records.
+
+Use atomic transactions or equivalent safe backend operations for stock updates, payment records, commission calculations and settlement processing.
+
+15. USER INTERFACE AND DESIGN REQUIREMENTS
+
+Create a premium, modern and professional Android interface.
+
+Brand name must always appear as:
+
+JY Wholesale Marketplace
+
+Use a clean, business-oriented design.
+
+Avoid childish graphics, excessive colours or cluttered screens.
+
+The design should feature:
+
+- Professional typography.
+- Consistent spacing.
+- Attractive product photography.
+- Clear product cards.
+- Simple navigation.
+- Readable dashboards.
+- Professional icons.
+- Appropriate light and dark mode support.
+- Responsive Android layouts.
+
+Create the following screens:
+
+1. Splash Screen.
+2. Onboarding Screens.
+3. Welcome Screen.
+4. Login Screen.
+5. Registration Screen.
+6. Role Selection Screen.
+7. Buyer Dashboard.
+8. Seller Dashboard.
+9. Delivery Dashboard.
+10. Administrator Dashboard.
+11. Product Catalogue.
+12. Product Details.
+13. Shopping Cart.
+14. Checkout.
+15. Payment.
+16. Order Confirmation.
+17. Order Tracking.
+18. Product Management.
+19. Inventory Management.
+20. Store Management.
+21. Delivery Assignment.
+22. Delivery Details.
+23. Receipt Preview.
+24. Receipt Printing.
+25. Financial Dashboard.
+26. Reports.
+27. Notifications.
+28. Customer Support.
+29. User Profile.
+30. Settings.
+
+Include the JY Wholesale Marketplace logo throughout the application.
+
+Create a professional logo if no logo asset is supplied, and make it easy to replace later with an official logo.
+
+16. TECHNOLOGY STACK AND DEVELOPMENT STANDARDS
+
+Build the application as a native Android application.
+
+Required technologies:
+
+- Kotlin.
+- Android Studio-compatible project.
+- Jetpack Compose.
+- Material Design 3.
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Storage.
+- Firebase Cloud Messaging.
+- Firebase Cloud Functions.
+- Firebase App Check.
+- Paystack or Flutterwave.
+- Google Maps SDK.
+- Kotlin Coroutines and Flow.
+- MVVM architecture.
+- Repository pattern.
+- Dependency injection.
+- Android Navigation Compose.
+
+Use clean architecture, reusable components and maintainable code.
+
+Use current stable and mutually compatible library versions at development time.
+
+Never place private API keys, secret credentials or payment gateway secret keys in the Android application.
+
+17. SECURITY AND DATA PROTECTION
+
+Implement comprehensive security measures.
+
+- Secure administrator access.
+- Enforce role-based permissions.
+- Validate user input.
+- Verify payments on the backend.
+- Prevent unauthorized product price changes.
+- Prevent unauthorized stock changes.
+- Prevent unauthorized order modifications.
+- Protect seller financial information.
+- Protect buyer personal information.
+- Protect driver information.
+- Prevent duplicate transactions.
+- Prevent unauthorized refunds.
+- Maintain financial audit logs.
+- Implement secure password recovery.
+- Use Firebase App Check.
+- Handle network failures securely.
+
+Only the administrator must have complete access to platform-wide operational and financial information.
+
+18. TESTING AND QUALITY ASSURANCE
+
+Before declaring the application complete, test:
+
+- Buyer registration and login.
+- Seller registration and approval.
+- Driver registration and approval.
+- Administrator authentication.
+- Product creation.
+- Product price updates.
+- Inventory updates.
+- Shopping cart calculations.
+- Multi-seller orders.
+- Payment processing.
+- Payment verification.
+- Commission calculations.
+- Delivery assignments.
+- Delivery status updates.
+- Receipt generation.
+- PDF downloads.
+- Bluetooth printing.
+- Notifications.
+- Refund handling.
+- Seller settlements.
+- Driver payments.
+- Firestore security rules.
+
+Test on different Android screen sizes.
+
+Fix bugs before proceeding to production deployment.
+
+19. DEVELOPMENT PHASES
+
+Develop the application in clearly defined phases.
+
+PHASE 1: Project initialization, application branding, architecture and Firebase setup.
+
+PHASE 2: Authentication, registration and secure role-based access.
+
+PHASE 3: Administrator, buyer, seller and delivery dashboards.
+
+PHASE 4: Product catalogue, categories, seller stores and inventory management.
+
+PHASE 5: Central market price management.
+
+PHASE 6: Shopping cart, checkout and multi-seller order management.
+
+PHASE 7: Payment gateway integration and payment verification.
+
+PHASE 8: Goods commission, delivery commission, subscriptions and advertisement revenue.
+
+PHASE 9: Seller assignment, delivery driver assignment and delivery tracking.
+
+PHASE 10: Receipt generation, PDF downloads and Bluetooth printing.
+
+PHASE 11: Notifications, customer support and dispute management.
+
+PHASE 12: Financial reports, security testing and performance optimization.
+
+PHASE 13: Final Android build, APK generation and production deployment instructions.
+
+For each phase:
+
+- Generate complete working source code.
+- Specify exact file names and folder locations.
+- Explain the purpose of each important file.
+- Provide complete implementation rather than isolated code snippets.
+- Identify Firebase configuration requirements.
+- Identify required API credentials.
+- Explain required backend deployments.
+- Test each feature before proceeding.
+- Preserve previously completed and functional features.
+- Avoid replacing working code unnecessarily.
+- Do not claim a feature is complete until it has been implemented and tested.
+
+If an external account, API key, Firebase configuration or payment gateway approval is required, clearly explain what the application owner must provide.
+
+20. FINAL PROJECT DELIVERABLES
+
+The final delivery must include:
+
+1. Complete Android Studio-compatible Kotlin source code.
+2. Complete Jetpack Compose user interface.
+3. Firebase project configuration instructions.
+4. Firestore database structure.
+5. Firestore security rules.
+6. Firebase Cloud Functions source code.
+7. Payment gateway integration.
+8. Administrator management system.
+9. Buyer marketplace system.
+10. Seller management system.
+11. Delivery management system.
+12. Commission and revenue management system.
+13. Receipt generation and printing system.
+14. Notification system.
+15. Testing instructions.
+16. APK build instructions.
+17. Signed APK or Android App Bundle generation instructions.
+18. Production deployment instructions.
+
+The final application must be functional, secure, scalable and suitable for real-world commercial use.
+
+21. FINAL DEVELOPMENT INSTRUCTION
+
+Begin by creating the complete JY Wholesale Marketplace project architecture.
+
+First, establish the Android project, application branding, Firebase configuration and secure authentication.
+
+Then proceed through the development phases in order.
+
+Do not attempt to generate the entire application in one incomplete response.
+
+Work systematically, generate the actual project files, explain where each file belongs and verify each development phase before proceeding.
+
+Do not use fake payment confirmations, hardcoded marketplace data as a substitute for Firebase, simulated delivery assignments or nonfunctional buttons in the final implementation.
+
+Where external services require configuration, provide clear setup instructions.
+
+The final objective is to deliver a fully functional Android wholesale marketplace that connects retail shop owners, wholesale sellers and delivery drivers while generating sustainable revenue for the owner of JY Wholesale Marketplace.
+
+APPLICATION NAME: JY WHOLESALE MARKETPLACE
+
+AUTHORIZED ADMINISTRATOR: jycomputers2019@gmail.com
+
+INITIAL DELIVERY FEE: ₦5,000
+
+INITIAL GOODS COMMISSION: 2%
+
+INITIAL DELIVERY COMMISSION: ₦1,000
+
+Build this as a professional commercial marketplace, not merely a demonstration application.

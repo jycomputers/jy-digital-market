@@ -1,0 +1,921 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Shared Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonEmptyStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidTs(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isAuthorizedAdminEmail() {
+      return isSignedIn() &&
+             request.auth.token.email == 'jycomputers2019@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isAuthorizedAdminEmail() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isApprovedSeller(uid) {
+      return exists(/databases/$(database)/documents/sellers/$(uid)) &&
+             get(/databases/$(database)/documents/sellers/$(uid)).data.approvalStatus == 'APPROVED';
+    }
+
+    // 3. Admins Bootstrap Collection (read-only by owner/admin; written only via Admin SDK)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // 4. Users Collection
+    function isValidUserAccount(data) {
+      return isNonEmptyStr(data.userId, 1, 128) &&
+             isNonEmptyStr(data.fullName, 2, 100) &&
+             isNonEmptyStr(data.email, 3, 150) &&
+             isNonEmptyStr(data.phone, 5, 30) &&
+             data.role in ['BUYER', 'SELLER', 'DRIVER', 'ADMIN'] &&
+             data.approvalStatus in ['APPROVED', 'PENDING', 'REJECTED', 'SUSPENDED'] &&
+             isNonEmptyStr(data.shopOrBusinessName, 2, 140) &&
+             isNonEmptyStr(data.address, 3, 250) &&
+             isNonEmptyStr(data.state, 2, 80) &&
+             isNonEmptyStr(data.lga, 2, 80) &&
+             isOptStr(data, 'profilePhotoUrl', 500) &&
+             isOptStr(data, 'fcmToken', 400) &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'email', 'phone', 'role', 'approvalStatus', 'shopOrBusinessName', 'address', 'state', 'lga', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'role', 'approvalStatus', 'shopOrBusinessName', 'address', 'state', 'lga', 'profilePhotoUrl', 'fcmToken', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming()) &&
+                       (
+                         (incoming().role == 'BUYER' && incoming().approvalStatus == 'APPROVED') ||
+                         (incoming().role in ['SELLER', 'DRIVER'] && incoming().approvalStatus == 'PENDING') ||
+                         (incoming().role == 'ADMIN' && incoming().approvalStatus == 'APPROVED' && isAuthorizedAdminEmail())
+                       );
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == existing().role &&
+                           incoming().approvalStatus == existing().approvalStatus &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'shopOrBusinessName', 'address', 'state', 'lga', 'profilePhotoUrl', 'fcmToken', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin();
+
+      // User Favorites Subcollection
+      match /favorites/{productId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(productId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['productId', 'productName', 'sellerId', 'storeName', 'wholesalePriceNaira', 'unit', 'createdAt']) &&
+                         incoming().keys().hasOnly(['productId', 'productName', 'sellerId', 'storeName', 'wholesalePriceNaira', 'unit', 'imageUrl', 'createdAt']) &&
+                         isNonEmptyStr(incoming().productId, 1, 128) &&
+                         isNonEmptyStr(incoming().productName, 1, 140) &&
+                         isNonEmptyStr(incoming().sellerId, 1, 128) &&
+                         isNonEmptyStr(incoming().storeName, 1, 140) &&
+                         incoming().wholesalePriceNaira is number && incoming().wholesalePriceNaira > 0 &&
+                         isNonEmptyStr(incoming().unit, 1, 60) &&
+                         isOptStr(incoming(), 'imageUrl', 500) &&
+                         isValidTs(incoming().createdAt);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(productId) && request.auth.uid == userId;
+      }
+    }
+
+    // 5. Buyers Collection (PII protected)
+    function isValidBuyer(data) {
+      return isNonEmptyStr(data.userId, 1, 128) &&
+             isNonEmptyStr(data.fullName, 2, 100) &&
+             isNonEmptyStr(data.shopName, 2, 140) &&
+             isNonEmptyStr(data.phone, 5, 30) &&
+             isNonEmptyStr(data.email, 3, 150) &&
+             isNonEmptyStr(data.shopAddress, 3, 250) &&
+             isNonEmptyStr(data.state, 2, 80) &&
+             isNonEmptyStr(data.lga, 2, 80) &&
+             data.savedAddresses is list && data.savedAddresses.size() <= 10 &&
+             (data.savedAddresses.size() == 0 || data.savedAddresses[0] is string) &&
+             isOptStr(data, 'profilePhotoUrl', 500) &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /buyers/{buyerId} {
+      allow get: if isSignedIn() && isValidId(buyerId) && (request.auth.uid == buyerId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(buyerId) &&
+                       request.auth.uid == buyerId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'shopName', 'phone', 'email', 'shopAddress', 'state', 'lga', 'savedAddresses', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'shopName', 'phone', 'email', 'shopAddress', 'state', 'lga', 'savedAddresses', 'profilePhotoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidBuyer(incoming());
+
+      allow update: if isSignedIn() && isValidId(buyerId) && isValidBuyer(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (request.auth.uid == buyerId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'shopName', 'phone', 'shopAddress', 'state', 'lga', 'savedAddresses', 'profilePhotoUrl', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 6. Sellers Collection (Private Business & Verification Info)
+    function isValidSeller(data) {
+      return isNonEmptyStr(data.userId, 1, 128) &&
+             isNonEmptyStr(data.fullName, 2, 100) &&
+             isNonEmptyStr(data.businessName, 2, 140) &&
+             isNonEmptyStr(data.phone, 5, 30) &&
+             isNonEmptyStr(data.email, 3, 150) &&
+             isNonEmptyStr(data.storeAddress, 3, 250) &&
+             isNonEmptyStr(data.marketLocation, 2, 120) &&
+             isNonEmptyStr(data.state, 2, 80) &&
+             isNonEmptyStr(data.lga, 2, 80) &&
+             isNonEmptyStr(data.businessIdInfo, 2, 200) &&
+             isOptStr(data, 'profilePhotoUrl', 500) &&
+             isOptStr(data, 'storePhotoUrl', 500) &&
+             data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'] &&
+             data.subscriptionPlan in ['BASIC', 'PROFESSIONAL', 'PREMIUM'] &&
+             data.totalSalesNaira is number && data.totalSalesNaira >= 0 &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /sellers/{sellerId} {
+      allow get: if isSignedIn() && isValidId(sellerId) && (request.auth.uid == sellerId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(sellerId) &&
+                       request.auth.uid == sellerId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().approvalStatus == 'PENDING' &&
+                       incoming().subscriptionPlan == 'BASIC' &&
+                       incoming().totalSalesNaira == 0 &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'businessName', 'phone', 'email', 'storeAddress', 'marketLocation', 'state', 'lga', 'businessIdInfo', 'approvalStatus', 'subscriptionPlan', 'totalSalesNaira', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'businessName', 'phone', 'email', 'storeAddress', 'marketLocation', 'state', 'lga', 'businessIdInfo', 'profilePhotoUrl', 'storePhotoUrl', 'approvalStatus', 'subscriptionPlan', 'totalSalesNaira', 'createdAt', 'updatedAt']) &&
+                       isValidSeller(incoming());
+
+      allow update: if isSignedIn() && isValidId(sellerId) && isValidSeller(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == sellerId &&
+                           incoming().approvalStatus == existing().approvalStatus &&
+                           incoming().subscriptionPlan == existing().subscriptionPlan &&
+                           incoming().totalSalesNaira == existing().totalSalesNaira &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'businessName', 'phone', 'storeAddress', 'marketLocation', 'state', 'lga', 'businessIdInfo', 'profilePhotoUrl', 'storePhotoUrl', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 7. Stores Collection (Public Storefronts)
+    function isValidStore(data) {
+      return isNonEmptyStr(data.ownerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             isNonEmptyStr(data.marketLocation, 2, 120) &&
+             isNonEmptyStr(data.state, 2, 80) &&
+             isNonEmptyStr(data.lga, 2, 80) &&
+             isOptStr(data, 'storePhotoUrl', 500) &&
+             data.featured is bool &&
+             data.active is bool &&
+             data.subscriptionPlan in ['BASIC', 'PROFESSIONAL', 'PREMIUM'] &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /stores/{storeId} {
+      allow get: if isSignedIn() && isValidId(storeId) && (resource.data.active == true || resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true || resource.data.ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(storeId) && isValidStore(incoming()) &&
+                       incoming().keys().hasAll(['ownerId', 'storeName', 'marketLocation', 'state', 'lga', 'featured', 'active', 'subscriptionPlan', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'storeName', 'marketLocation', 'state', 'lga', 'storePhotoUrl', 'featured', 'active', 'subscriptionPlan', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (request.auth.uid == storeId && incoming().ownerId == request.auth.uid && incoming().featured == false && incoming().active == false && incoming().subscriptionPlan == 'BASIC')
+                       );
+
+      allow update: if isSignedIn() && isValidId(storeId) && isValidStore(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (request.auth.uid == storeId &&
+                          incoming().featured == existing().featured &&
+                          incoming().active == existing().active &&
+                          incoming().subscriptionPlan == existing().subscriptionPlan &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'marketLocation', 'state', 'lga', 'storePhotoUrl', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 8. Drivers Collection (Private Driver Verification & Earnings)
+    function isValidDriver(data) {
+      return isNonEmptyStr(data.userId, 1, 128) &&
+             isNonEmptyStr(data.fullName, 2, 100) &&
+             isNonEmptyStr(data.phone, 5, 30) &&
+             isNonEmptyStr(data.email, 3, 150) &&
+             isNonEmptyStr(data.residentialAddress, 3, 250) &&
+             isNonEmptyStr(data.state, 2, 80) &&
+             isNonEmptyStr(data.lga, 2, 80) &&
+             isNonEmptyStr(data.vehicleType, 2, 60) &&
+             isNonEmptyStr(data.vehiclePlateNumber, 3, 30) &&
+             isNonEmptyStr(data.idDocumentInfo, 3, 160) &&
+             isOptStr(data, 'profilePhotoUrl', 500) &&
+             data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'] &&
+             data.available is bool &&
+             data.completedDeliveries is int && data.completedDeliveries >= 0 &&
+             data.totalEarningsNaira is number && data.totalEarningsNaira >= 0 &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /drivers/{driverId} {
+      allow get: if isSignedIn() && isValidId(driverId) && (request.auth.uid == driverId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(driverId) &&
+                       request.auth.uid == driverId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().approvalStatus == 'PENDING' &&
+                       incoming().completedDeliveries == 0 &&
+                       incoming().totalEarningsNaira == 0 &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'phone', 'email', 'residentialAddress', 'state', 'lga', 'vehicleType', 'vehiclePlateNumber', 'idDocumentInfo', 'approvalStatus', 'available', 'completedDeliveries', 'totalEarningsNaira', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'phone', 'email', 'residentialAddress', 'state', 'lga', 'vehicleType', 'vehiclePlateNumber', 'idDocumentInfo', 'profilePhotoUrl', 'approvalStatus', 'available', 'completedDeliveries', 'totalEarningsNaira', 'createdAt', 'updatedAt']) &&
+                       isValidDriver(incoming());
+
+      allow update: if isSignedIn() && isValidId(driverId) && isValidDriver(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == driverId &&
+                           incoming().approvalStatus == existing().approvalStatus &&
+                           incoming().completedDeliveries == existing().completedDeliveries &&
+                           incoming().totalEarningsNaira == existing().totalEarningsNaira &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'residentialAddress', 'state', 'lga', 'vehicleType', 'vehiclePlateNumber', 'idDocumentInfo', 'profilePhotoUrl', 'available', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 9. Categories Collection
+    function isValidCategory(data) {
+      return isNonEmptyStr(data.name, 2, 80) &&
+             isNonEmptyStr(data.description, 2, 240) &&
+             isNonEmptyStr(data.iconName, 2, 60) &&
+             data.sortOrder is int && data.sortOrder >= 0 &&
+             data.active is bool &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId) && (resource.data.active == true || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+                       incoming().keys().hasAll(['name', 'description', 'iconName', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'iconName', 'sortOrder', 'active', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'iconName', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // 10. Products Collection
+    function isValidProduct(data) {
+      return isNonEmptyStr(data.sellerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             isNonEmptyStr(data.categoryId, 1, 128) &&
+             isNonEmptyStr(data.categoryName, 2, 80) &&
+             isNonEmptyStr(data.name, 2, 140) &&
+             isNonEmptyStr(data.description, 4, 800) &&
+             isNonEmptyStr(data.unit, 1, 60) &&
+             data.wholesalePriceNaira is number && data.wholesalePriceNaira > 0 &&
+             data.officialMarketPriceNaira is number && data.officialMarketPriceNaira >= 0 &&
+             data.minOrderQuantity is int && data.minOrderQuantity >= 1 &&
+             data.stockQuantity is int && data.stockQuantity >= 0 &&
+             isOptStr(data, 'imageUrl', 500) &&
+             data.active is bool &&
+             data.featured is bool &&
+             data.priceApprovalStatus in ['APPROVED', 'PENDING_REVIEW'] &&
+             (!('proposedPriceNaira' in data) || (data.proposedPriceNaira is number && data.proposedPriceNaira > 0)) &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && (resource.data.active == true || resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(productId) && isValidProduct(incoming()) &&
+                       incoming().keys().hasAll(['sellerId', 'storeName', 'categoryId', 'categoryName', 'name', 'description', 'unit', 'wholesalePriceNaira', 'officialMarketPriceNaira', 'minOrderQuantity', 'stockQuantity', 'active', 'featured', 'priceApprovalStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['sellerId', 'storeName', 'categoryId', 'categoryName', 'name', 'description', 'unit', 'wholesalePriceNaira', 'officialMarketPriceNaira', 'minOrderQuantity', 'stockQuantity', 'imageUrl', 'active', 'featured', 'priceApprovalStatus', 'proposedPriceNaira', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (incoming().sellerId == request.auth.uid && incoming().featured == false && isApprovedSeller(request.auth.uid))
+                       );
+
+      allow update: if isSignedIn() && isValidId(productId) && isValidProduct(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().sellerId == request.auth.uid &&
+                           incoming().featured == existing().featured &&
+                           incoming().wholesalePriceNaira == existing().wholesalePriceNaira &&
+                           incoming().officialMarketPriceNaira == existing().officialMarketPriceNaira &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'categoryId', 'categoryName', 'unit', 'minOrderQuantity', 'stockQuantity', 'imageUrl', 'active', 'proposedPriceNaira', 'priceApprovalStatus', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // 11. Market Prices Collection
+    function isValidMarketPrice(data) {
+      return isNonEmptyStr(data.productName, 2, 140) &&
+             isNonEmptyStr(data.categoryId, 1, 128) &&
+             isNonEmptyStr(data.categoryName, 2, 80) &&
+             isNonEmptyStr(data.unit, 1, 60) &&
+             data.officialPriceNaira is number && data.officialPriceNaira > 0 &&
+             data.minIndicativePriceNaira is number && data.minIndicativePriceNaira > 0 &&
+             data.maxIndicativePriceNaira is number && data.maxIndicativePriceNaira >= data.minIndicativePriceNaira &&
+             data.previousPriceNaira is number && data.previousPriceNaira >= 0 &&
+             isNonEmptyStr(data.effectiveDateText, 2, 60) &&
+             isOptStr(data, 'notes', 300) &&
+             data.active is bool &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /market_prices/{priceId} {
+      allow get: if isSignedIn() && isValidId(priceId) && (resource.data.active == true || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(priceId) && isValidMarketPrice(incoming()) &&
+                       incoming().keys().hasAll(['productName', 'categoryId', 'categoryName', 'unit', 'officialPriceNaira', 'minIndicativePriceNaira', 'maxIndicativePriceNaira', 'previousPriceNaira', 'effectiveDateText', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['productName', 'categoryId', 'categoryName', 'unit', 'officialPriceNaira', 'minIndicativePriceNaira', 'maxIndicativePriceNaira', 'previousPriceNaira', 'effectiveDateText', 'notes', 'active', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(priceId) && isValidMarketPrice(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['productName', 'categoryId', 'categoryName', 'unit', 'officialPriceNaira', 'minIndicativePriceNaira', 'maxIndicativePriceNaira', 'previousPriceNaira', 'effectiveDateText', 'notes', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(priceId);
+    }
+
+    // 12. Shopping Cart Subcollection (User-Scoped)
+    function isValidCartItem(data) {
+      return isNonEmptyStr(data.productId, 1, 128) &&
+             isNonEmptyStr(data.sellerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             isNonEmptyStr(data.productName, 2, 140) &&
+             isNonEmptyStr(data.unit, 1, 60) &&
+             data.unitPriceNaira is number && data.unitPriceNaira > 0 &&
+             data.minOrderQuantity is int && data.minOrderQuantity >= 1 &&
+             data.quantity is int && data.quantity >= 1 &&
+             isOptStr(data, 'imageUrl', 500) &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /carts/{userId}/items/{cartItemId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && isValidId(userId) && isValidId(cartItemId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['productId', 'sellerId', 'storeName', 'productName', 'unit', 'unitPriceNaira', 'minOrderQuantity', 'quantity', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['productId', 'sellerId', 'storeName', 'productName', 'unit', 'unitPriceNaira', 'minOrderQuantity', 'quantity', 'imageUrl', 'createdAt', 'updatedAt']) &&
+                       isValidCartItem(incoming());
+      allow update: if isSignedIn() && isValidId(userId) && isValidId(cartItemId) &&
+                       request.auth.uid == userId &&
+                       incoming().productId == existing().productId &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCartItem(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'unitPriceNaira', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(cartItemId) && request.auth.uid == userId;
+    }
+
+    // 13. Parent Orders Collection
+    function isValidOrder(data) {
+      return isNonEmptyStr(data.orderRef, 4, 60) &&
+             isNonEmptyStr(data.buyerId, 1, 128) &&
+             isNonEmptyStr(data.buyerName, 2, 100) &&
+             isNonEmptyStr(data.buyerShopName, 2, 140) &&
+             isNonEmptyStr(data.buyerPhone, 5, 30) &&
+             isNonEmptyStr(data.deliveryAddress, 3, 250) &&
+             isNonEmptyStr(data.deliveryState, 2, 80) &&
+             isNonEmptyStr(data.deliveryLga, 2, 80) &&
+             (!('deliveryLat' in data) || data.deliveryLat is number) &&
+             (!('deliveryLng' in data) || data.deliveryLng is number) &&
+             data.goodsSubtotalNaira is number && data.goodsSubtotalNaira > 0 &&
+             data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 &&
+             data.platformChargesNaira is number && data.platformChargesNaira >= 0 &&
+             data.totalAmountNaira is number && data.totalAmountNaira > 0 &&
+             data.paymentStatus in ['PENDING', 'PAID', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED'] &&
+             isNonEmptyStr(data.paymentMethod, 2, 60) &&
+             isNonEmptyStr(data.paymentReference, 4, 120) &&
+             data.orderStatus in ['PLACED', 'CONFIRMED', 'PROCESSING', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'DISPUTED'] &&
+             data.sellerIds is list && data.sellerIds.size() >= 1 && data.sellerIds.size() <= 20 &&
+             data.sellerIds[0] is string &&
+             data.itemCount is int && data.itemCount >= 1 &&
+             data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 50 &&
+             data.multiSellerConfirmed is bool &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (resource.data.buyerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.buyerId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(orderId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().paymentStatus == 'PENDING' &&
+                       incoming().orderStatus == 'PLACED' &&
+                       incoming().keys().hasAll(['orderRef', 'buyerId', 'buyerName', 'buyerShopName', 'buyerPhone', 'deliveryAddress', 'deliveryState', 'deliveryLga', 'goodsSubtotalNaira', 'deliveryFeeNaira', 'platformChargesNaira', 'totalAmountNaira', 'paymentStatus', 'paymentMethod', 'paymentReference', 'orderStatus', 'sellerIds', 'itemCount', 'itemsSummary', 'multiSellerConfirmed', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['orderRef', 'buyerId', 'buyerName', 'buyerShopName', 'buyerPhone', 'deliveryAddress', 'deliveryState', 'deliveryLga', 'deliveryLat', 'deliveryLng', 'goodsSubtotalNaira', 'deliveryFeeNaira', 'platformChargesNaira', 'totalAmountNaira', 'paymentStatus', 'paymentMethod', 'paymentReference', 'orderStatus', 'sellerIds', 'itemCount', 'itemsSummary', 'multiSellerConfirmed', 'createdAt', 'updatedAt']) &&
+                       isValidOrder(incoming());
+
+      allow update: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming()) &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().orderRef == existing().orderRef &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().buyerId == request.auth.uid &&
+                           existing().paymentStatus == 'PENDING' &&
+                           incoming().paymentStatus == existing().paymentStatus &&
+                           incoming().totalAmountNaira == existing().totalAmountNaira &&
+                           incoming().orderStatus == 'CANCELLED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // 14. Seller Split Orders Collection
+    function isValidSellerOrder(data) {
+      return isNonEmptyStr(data.parentOrderId, 1, 128) &&
+             isNonEmptyStr(data.orderRef, 4, 60) &&
+             isNonEmptyStr(data.buyerId, 1, 128) &&
+             isNonEmptyStr(data.buyerName, 2, 100) &&
+             isNonEmptyStr(data.buyerShopName, 2, 140) &&
+             isNonEmptyStr(data.buyerPhone, 5, 30) &&
+             isNonEmptyStr(data.deliveryAddress, 3, 250) &&
+             isNonEmptyStr(data.sellerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             isNonEmptyStr(data.storeAddress, 3, 250) &&
+             isOptStr(data, 'driverId', 128) &&
+             isOptStr(data, 'driverName', 100) &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+             data.goodsSubtotalNaira is number && data.goodsSubtotalNaira > 0 &&
+             data.commissionRatePercent is number && data.commissionRatePercent >= 0 &&
+             data.commissionAmountNaira is number && data.commissionAmountNaira >= 0 &&
+             data.sellerNetSettlementNaira is number && data.sellerNetSettlementNaira >= 0 &&
+             data.fulfillmentStatus in ['AWAITING_PAYMENT', 'PENDING_ACCEPTANCE', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'COLLECTED', 'DELIVERED', 'REJECTED', 'CANCELLED'] &&
+             data.settlementStatus in ['PENDING', 'APPROVED', 'SETTLED', 'CANCELLED'] &&
+             data.paymentStatus in ['PENDING', 'PAID', 'FAILED', 'REFUNDED'] &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /seller_orders/{sellerOrderId} {
+      allow get: if isSignedIn() && isValidId(sellerOrderId) && (resource.data.sellerId == request.auth.uid || resource.data.buyerId == request.auth.uid || resource.data.driverId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.sellerId == request.auth.uid || resource.data.buyerId == request.auth.uid || resource.data.driverId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(sellerOrderId) && isValidSellerOrder(incoming()) &&
+                       incoming().keys().hasAll(['parentOrderId', 'orderRef', 'buyerId', 'buyerName', 'buyerShopName', 'buyerPhone', 'deliveryAddress', 'sellerId', 'storeName', 'storeAddress', 'items', 'goodsSubtotalNaira', 'commissionRatePercent', 'commissionAmountNaira', 'sellerNetSettlementNaira', 'fulfillmentStatus', 'settlementStatus', 'paymentStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['parentOrderId', 'orderRef', 'buyerId', 'buyerName', 'buyerShopName', 'buyerPhone', 'deliveryAddress', 'sellerId', 'storeName', 'storeAddress', 'driverId', 'driverName', 'items', 'goodsSubtotalNaira', 'commissionRatePercent', 'commissionAmountNaira', 'sellerNetSettlementNaira', 'fulfillmentStatus', 'settlementStatus', 'paymentStatus', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() ||
+                         (incoming().buyerId == request.auth.uid && incoming().fulfillmentStatus == 'AWAITING_PAYMENT' && incoming().paymentStatus == 'PENDING' && incoming().settlementStatus == 'PENDING')
+                       );
+
+      allow update: if isSignedIn() && isValidId(sellerOrderId) && isValidSellerOrder(incoming()) &&
+                       incoming().parentOrderId == existing().parentOrderId &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().sellerId == request.auth.uid &&
+                           existing().paymentStatus == 'PAID' &&
+                           !(existing().fulfillmentStatus in ['DELIVERED', 'REJECTED', 'CANCELLED']) &&
+                           incoming().fulfillmentStatus in ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'REJECTED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fulfillmentStatus', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(sellerOrderId);
+    }
+
+    // 15. Deliveries Collection
+    function isValidDelivery(data) {
+      return isNonEmptyStr(data.deliveryRef, 4, 60) &&
+             isNonEmptyStr(data.parentOrderId, 1, 128) &&
+             isNonEmptyStr(data.sellerOrderId, 1, 128) &&
+             isNonEmptyStr(data.orderRef, 4, 60) &&
+             isNonEmptyStr(data.sellerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             isNonEmptyStr(data.pickupAddress, 3, 250) &&
+             (!('pickupLat' in data) || data.pickupLat is number) &&
+             (!('pickupLng' in data) || data.pickupLng is number) &&
+             isNonEmptyStr(data.buyerId, 1, 128) &&
+             isNonEmptyStr(data.buyerName, 2, 100) &&
+             isNonEmptyStr(data.buyerPhone, 5, 30) &&
+             isNonEmptyStr(data.deliveryAddress, 3, 250) &&
+             (!('deliveryLat' in data) || data.deliveryLat is number) &&
+             (!('deliveryLng' in data) || data.deliveryLng is number) &&
+             isOptStr(data, 'driverId', 128) &&
+             isOptStr(data, 'driverName', 100) &&
+             isOptStr(data, 'driverPhone', 30) &&
+             isNonEmptyStr(data.itemsSummary, 2, 600) &&
+             data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 &&
+             data.driverAllocationNaira is number && data.driverAllocationNaira >= 0 &&
+             data.platformDeliveryCommissionNaira is number && data.platformDeliveryCommissionNaira >= 0 &&
+             data.status in ['UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'AWAITING_PICKUP', 'GOODS_COLLECTED', 'IN_TRANSIT', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] &&
+             isOptStr(data, 'proofOfCollectionUrl', 500) &&
+             isOptStr(data, 'proofOfDeliveryUrl', 500) &&
+             isOptStr(data, 'driverSignatureName', 120) &&
+             (!('estimatedDistanceKm' in data) || data.estimatedDistanceKm is number) &&
+             (!('driverCurrentLat' in data) || data.driverCurrentLat is number) &&
+             (!('driverCurrentLng' in data) || data.driverCurrentLng is number) &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /deliveries/{deliveryId} {
+      allow get: if isSignedIn() && isValidId(deliveryId) && (resource.data.driverId == request.auth.uid || resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.driverId == request.auth.uid || resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(deliveryId) && isValidDelivery(incoming()) &&
+                       incoming().keys().hasAll(['deliveryRef', 'parentOrderId', 'sellerOrderId', 'orderRef', 'sellerId', 'storeName', 'pickupAddress', 'buyerId', 'buyerName', 'buyerPhone', 'deliveryAddress', 'itemsSummary', 'deliveryFeeNaira', 'driverAllocationNaira', 'platformDeliveryCommissionNaira', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['deliveryRef', 'parentOrderId', 'sellerOrderId', 'orderRef', 'sellerId', 'storeName', 'pickupAddress', 'pickupLat', 'pickupLng', 'buyerId', 'buyerName', 'buyerPhone', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'driverId', 'driverName', 'driverPhone', 'itemsSummary', 'deliveryFeeNaira', 'driverAllocationNaira', 'platformDeliveryCommissionNaira', 'status', 'proofOfCollectionUrl', 'proofOfDeliveryUrl', 'driverSignatureName', 'estimatedDistanceKm', 'driverCurrentLat', 'driverCurrentLng', 'createdAt', 'updatedAt']) &&
+                       (isAdmin() || (incoming().buyerId == request.auth.uid && incoming().status == 'UNASSIGNED'));
+
+      allow update: if isSignedIn() && isValidId(deliveryId) && isValidDelivery(incoming()) &&
+                       incoming().parentOrderId == existing().parentOrderId &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().driverId == request.auth.uid &&
+                           !(existing().status in ['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED']) &&
+                           incoming().status in ['ACCEPTED', 'AWAITING_PICKUP', 'GOODS_COLLECTED', 'IN_TRANSIT', 'DELIVERED', 'FAILED_DELIVERY'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proofOfCollectionUrl', 'proofOfDeliveryUrl', 'driverSignatureName', 'driverCurrentLat', 'driverCurrentLng', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(deliveryId);
+    }
+
+    // 16. Payments Collection
+    function isValidPayment(data) {
+      return isNonEmptyStr(data.transactionRef, 4, 120) &&
+             isNonEmptyStr(data.orderId, 1, 128) &&
+             isNonEmptyStr(data.orderRef, 4, 60) &&
+             isNonEmptyStr(data.userId, 1, 128) &&
+             data.userRole in ['BUYER', 'SELLER', 'DRIVER', 'ADMIN'] &&
+             data.paymentType in ['ORDER', 'SUBSCRIPTION', 'ADVERTISEMENT'] &&
+             data.gateway in ['PAYSTACK', 'FLUTTERWAVE'] &&
+             data.amountNaira is number && data.amountNaira > 0 &&
+             data.gatewayFeeNaira is number && data.gatewayFeeNaira >= 0 &&
+             data.status in ['INITIALIZED', 'VERIFIED_PAID', 'FAILED', 'REFUNDED'] &&
+             isOptStr(data, 'authorizationUrl', 600) &&
+             isValidTs(data.createdAt) &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(paymentId) && isValidPayment(incoming()) &&
+                       incoming().keys().hasAll(['transactionRef', 'orderId', 'orderRef', 'userId', 'userRole', 'paymentType', 'gateway', 'amountNaira', 'gatewayFeeNaira', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['transactionRef', 'orderId', 'orderRef', 'userId', 'userRole', 'paymentType', 'gateway', 'amountNaira', 'gatewayFeeNaira', 'status', 'authorizationUrl', 'createdAt', 'updatedAt']) &&
+                       (isAdmin() || (incoming().userId == request.auth.uid && incoming().status == 'INITIALIZED'));
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // 17. Commissions & Settlements (Admin / Backend Controlled)
+    function isValidCommission(data) {
+      return isNonEmptyStr(data.orderId, 1, 128) &&
+             isNonEmptyStr(data.sellerOrderId, 1, 128) &&
+             isNonEmptyStr(data.sellerId, 1, 128) &&
+             data.type in ['GOODS_COMMISSION', 'DELIVERY_COMMISSION'] &&
+             data.grossAmountNaira is number && data.grossAmountNaira >= 0 &&
+             data.ratePercent is number && data.ratePercent >= 0 &&
+             data.commissionAmountNaira is number && data.commissionAmountNaira >= 0 &&
+             data.status in ['RECORDED', 'REVERSED'] &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /commissions/{commissionId} {
+      allow get: if isSignedIn() && isValidId(commissionId) && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.sellerId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(commissionId) && isValidCommission(incoming());
+      allow update: if isAdmin() && isValidId(commissionId) && isValidCommission(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    function isValidSettlement(data) {
+      return isNonEmptyStr(data.recipientId, 1, 128) &&
+             data.recipientType in ['SELLER', 'DRIVER'] &&
+             isNonEmptyStr(data.recipientName, 2, 140) &&
+             isNonEmptyStr(data.orderRef, 4, 60) &&
+             data.grossAmountNaira is number && data.grossAmountNaira >= 0 &&
+             data.deductionNaira is number && data.deductionNaira >= 0 &&
+             data.netPayoutNaira is number && data.netPayoutNaira >= 0 &&
+             data.status in ['PENDING', 'APPROVED', 'PAID', 'CANCELLED'] &&
+             isOptStr(data, 'payoutReference', 120) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /settlements/{settlementId} {
+      allow get: if isSignedIn() && isValidId(settlementId) && (resource.data.recipientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.recipientId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(settlementId) && isValidSettlement(incoming());
+      allow update: if isAdmin() && isValidId(settlementId) && isValidSettlement(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // 18. Subscriptions & Advertisements
+    function isValidSubscription(data) {
+      return isNonEmptyStr(data.sellerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             data.plan in ['BASIC', 'PROFESSIONAL', 'PREMIUM'] &&
+             data.priceNaira is number && data.priceNaira >= 0 &&
+             data.status in ['ACTIVE', 'PENDING_PAYMENT', 'EXPIRED', 'CANCELLED'] &&
+             isNonEmptyStr(data.paymentRef, 3, 120) &&
+             data.durationDays is int && data.durationDays >= 1 &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isSignedIn() && isValidId(subscriptionId) && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.sellerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(subscriptionId) && isValidSubscription(incoming()) &&
+                       (isAdmin() || (incoming().sellerId == request.auth.uid && ((incoming().plan == 'BASIC' && incoming().status == 'ACTIVE') || incoming().status == 'PENDING_PAYMENT')));
+      allow update: if isAdmin() && isValidId(subscriptionId) && isValidSubscription(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(subscriptionId);
+    }
+
+    function isValidAdvertisement(data) {
+      return isNonEmptyStr(data.sellerId, 1, 128) &&
+             isNonEmptyStr(data.storeName, 2, 140) &&
+             data.adType in ['FEATURED_PRODUCT', 'FEATURED_STORE', 'SPONSORED_CATEGORY'] &&
+             isNonEmptyStr(data.targetId, 1, 128) &&
+             isNonEmptyStr(data.targetTitle, 2, 140) &&
+             data.priceNaira is number && data.priceNaira >= 0 &&
+             data.durationDays is int && data.durationDays >= 1 &&
+             data.status in ['PENDING_PAYMENT', 'PENDING_APPROVAL', 'ACTIVE', 'EXPIRED', 'REJECTED'] &&
+             isNonEmptyStr(data.paymentRef, 3, 120) &&
+             data.impressions is int && data.impressions >= 0 &&
+             data.clicks is int && data.clicks >= 0 &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /advertisements/{adId} {
+      allow get: if isSignedIn() && isValidId(adId) && (resource.data.status == 'ACTIVE' || resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'ACTIVE' || resource.data.sellerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(adId) && isValidAdvertisement(incoming()) &&
+                       (isAdmin() || (incoming().sellerId == request.auth.uid && incoming().status == 'PENDING_PAYMENT'));
+      allow update: if isAdmin() && isValidId(adId) && isValidAdvertisement(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    // 19. Receipts, Notifications, Support Tickets, Refunds
+    function isValidReceipt(data) {
+      return isNonEmptyStr(data.receiptNumber, 4, 80) &&
+             data.receiptType in ['BUYER_PURCHASE', 'SELLER_SALES', 'DELIVERY_DRIVER'] &&
+             isNonEmptyStr(data.ownerId, 1, 128) &&
+             isNonEmptyStr(data.orderId, 1, 128) &&
+             isNonEmptyStr(data.orderRef, 4, 60) &&
+             isNonEmptyStr(data.partyName, 2, 120) &&
+             isNonEmptyStr(data.businessName, 1, 140) &&
+             isNonEmptyStr(data.phone, 3, 30) &&
+             isNonEmptyStr(data.transactionRef, 3, 120) &&
+             isNonEmptyStr(data.paymentMethod, 2, 60) &&
+             isNonEmptyStr(data.paymentStatus, 2, 40) &&
+             data.goodsSubtotalNaira is number && data.goodsSubtotalNaira >= 0 &&
+             data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 &&
+             data.otherChargesNaira is number && data.otherChargesNaira >= 0 &&
+             data.commissionNaira is number && data.commissionNaira >= 0 &&
+             data.netAmountNaira is number && data.netAmountNaira >= 0 &&
+             data.totalPaidNaira is number && data.totalPaidNaira >= 0 &&
+             isNonEmptyStr(data.pickupAddress, 1, 250) &&
+             isNonEmptyStr(data.deliveryAddress, 1, 250) &&
+             isNonEmptyStr(data.lineItemsSummary, 1, 2000) &&
+             isNonEmptyStr(data.issuedAtText, 4, 80) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /receipts/{receiptId} {
+      allow get: if isSignedIn() && isValidId(receiptId) && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(receiptId) && isValidReceipt(incoming()) &&
+                       (isAdmin() || incoming().ownerId == request.auth.uid);
+      allow update: if isAdmin() && isValidId(receiptId) && isValidReceipt(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    function isValidNotification(data) {
+      return isNonEmptyStr(data.recipientId, 1, 128) &&
+             isNonEmptyStr(data.targetRole, 2, 30) &&
+             isNonEmptyStr(data.title, 2, 160) &&
+             isNonEmptyStr(data.body, 2, 500) &&
+             isNonEmptyStr(data.type, 2, 60) &&
+             isNonEmptyStr(data.referenceId, 1, 128) &&
+             data.read is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.recipientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.recipientId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+                       (isAdmin() || incoming().recipientId == request.auth.uid);
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || (existing().recipientId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])));
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    function isValidSupportTicket(data) {
+      return isNonEmptyStr(data.userId, 1, 128) &&
+             isNonEmptyStr(data.userName, 2, 100) &&
+             isNonEmptyStr(data.userRole, 2, 30) &&
+             data.category in ['DELIVERY_ISSUE', 'WRONG_PRODUCT', 'MISSING_GOODS', 'PAYMENT_ISSUE', 'FEEDBACK', 'DISPUTE'] &&
+             isNonEmptyStr(data.orderRef, 1, 60) &&
+             isNonEmptyStr(data.subject, 3, 160) &&
+             isNonEmptyStr(data.description, 5, 1500) &&
+             data.status in ['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED'] &&
+             isOptStr(data, 'adminResponse', 1500) &&
+             isOptStr(data, 'resolutionDecision', 500) &&
+             data.refundRequested is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(ticketId) && isValidSupportTicket(incoming()) &&
+                       incoming().userId == request.auth.uid && incoming().status == 'OPEN';
+      allow update: if isAdmin() && isValidId(ticketId) && isValidSupportTicket(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    function isValidRefund(data) {
+      return isNonEmptyStr(data.orderId, 1, 128) &&
+             isNonEmptyStr(data.orderRef, 4, 60) &&
+             isNonEmptyStr(data.buyerId, 1, 128) &&
+             isNonEmptyStr(data.sellerId, 1, 128) &&
+             data.amountNaira is number && data.amountNaira > 0 &&
+             data.commissionReversedNaira is number && data.commissionReversedNaira >= 0 &&
+             isNonEmptyStr(data.reason, 3, 500) &&
+             data.status in ['PENDING', 'APPROVED', 'PROCESSED', 'REJECTED'] &&
+             isNonEmptyStr(data.processedBy, 2, 140) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /refunds/{refundId} {
+      allow get: if isSignedIn() && isValidId(refundId) && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(refundId) && isValidRefund(incoming());
+      allow update: if isAdmin() && isValidId(refundId) && isValidRefund(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // 20. Platform Settings, Audit Logs, Expenses
+    function isValidDeliverySettings(data) {
+      return data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 &&
+             data.driverAllocationNaira is number && data.driverAllocationNaira >= 0 &&
+             data.platformCommissionNaira is number && data.platformCommissionNaira >= 0 &&
+             data.autoAssignEnabled is bool &&
+             data.active is bool &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /delivery_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && (resource.data.active == true || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidDeliverySettings(incoming());
+      allow delete: if false;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.goodsCommissionPercent is number && data.goodsCommissionPercent >= 0 && data.goodsCommissionPercent <= 50 &&
+             data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 &&
+             data.driverAllocationNaira is number && data.driverAllocationNaira >= 0 &&
+             data.platformDeliveryCommissionNaira is number && data.platformDeliveryCommissionNaira >= 0 &&
+             data.proSubscriptionNaira is number && data.proSubscriptionNaira >= 0 &&
+             data.premiumSubscriptionNaira is number && data.premiumSubscriptionNaira >= 0 &&
+             data.featuredProductWeeklyNaira is number && data.featuredProductWeeklyNaira >= 0 &&
+             data.featuredStoreMonthlyNaira is number && data.featuredStoreMonthlyNaira >= 0 &&
+             data.sponsoredCategoryMonthlyNaira is number && data.sponsoredCategoryMonthlyNaira >= 0 &&
+             data.autoAssignDriver is bool &&
+             isNonEmptyStr(data.paymentGatewayProvider, 2, 40) &&
+             data.active is bool &&
+             isValidTs(data.updatedAt);
+    }
+
+    match /admin_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && (resource.data.active == true || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidAdminSettings(incoming());
+      allow delete: if false;
+    }
+
+    function isValidAuditLog(data) {
+      return isNonEmptyStr(data.actorId, 1, 128) &&
+             isNonEmptyStr(data.actorEmail, 3, 150) &&
+             isNonEmptyStr(data.action, 2, 100) &&
+             isNonEmptyStr(data.targetCollection, 2, 80) &&
+             isNonEmptyStr(data.targetId, 1, 128) &&
+             isNonEmptyStr(data.details, 2, 500) &&
+             isValidTs(data.createdAt);
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    function isValidExpense(data) {
+      return isNonEmptyStr(data.title, 2, 140) &&
+             isNonEmptyStr(data.category, 2, 80) &&
+             data.amountNaira is number && data.amountNaira > 0 &&
+             isOptStr(data, 'notes', 500) &&
+             isNonEmptyStr(data.recordedBy, 2, 140) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    match /expenses/{expenseId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming());
+      allow update: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "jy-wholesale-marketplace-functions",
+  "description": "Firebase Cloud Functions for JY DIGITAL MARKET Paystack/Flutterwave payments, webhooks, admin claims, and FCM push notifications",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

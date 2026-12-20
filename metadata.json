@@ -1,0 +1,6 @@
+{
+  "name": "JY DIGITAL MARKET",
+  "description": "Multi-vendor wholesale e-commerce and delivery management platform connecting retail shop owners, wholesale sellers, delivery drivers, and administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
